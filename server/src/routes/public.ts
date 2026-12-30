@@ -1,15 +1,15 @@
 import { Router } from 'express';
-import type { Row } from '../db/store.js';
+import type { Row, Store } from '../db/store.js';
 import { assert, param } from '../lib/http.js';
 import { publicSectionState, allPublicSectionStates, computeSectionState } from '../lib/schedule.js';
 import { buildSectionList, guildList, sectionStats, soloEntries } from '../lib/lists.js';
 import { visibleEvents } from '../lib/events.js';
 import { SECTIONS, DEFAULT_SETTINGS } from '../db/schema.js';
-import { config } from '../config.js';
+import { sheetsEnabled, masterPasswordConfigured } from '../config.js';
 
 export const publicRouter = Router();
 
-function settingsMap(store: any): Record<string, string> {
+function settingsMap(store: Store): Record<string, string> {
   const row = store.getById<Row>('SETTINGS', 'app');
   let stored: Record<string, string> = {};
   if (row && row.value) {
@@ -27,8 +27,8 @@ publicRouter.get('/health', (req, res) => {
   res.json({
     ok: true,
     service: 'YT EVENT',
-    store: config.sheetsEnabled ? 'google-sheets' : 'durable-local',
-    masterConfigured: config.masterPasswordConfigured,
+    store: sheetsEnabled ? 'google-sheets' : 'durable-local',
+    masterConfigured: masterPasswordConfigured(),
     time: new Date().toISOString(),
   });
 });
@@ -48,7 +48,7 @@ publicRouter.get('/overview', (req, res) => {
       ...post,
       commentCount: store.find<Row>('COMMENTS', (c) => c.postId === post.id && c.status === 'VISIBLE').length,
     }))
-    .sort((a, b) => {
+    .sort((a: Row, b: Row) => {
       const pin = Number(b.pinned === true || b.pinned === 'true') - Number(a.pinned === true || a.pinned === 'true');
       if (pin !== 0) return pin;
       return String(b.createdAt).localeCompare(String(a.createdAt));

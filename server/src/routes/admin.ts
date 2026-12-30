@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import type { Row } from '../db/store.js';
+import type { Row, Store } from '../db/store.js';
 import { config, masterPasswordConfigured } from '../config.js';
 import { HttpError, assert, param } from '../lib/http.js';
 import {
@@ -43,7 +43,7 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 /** Master admin identity comes from configuration; ensure its database row exists. */
-async function ensureMasterRow(store: any): Promise<Row> {
+async function ensureMasterRow(store: Store): Promise<Row> {
   const email = config.masterEmail;
   const existing = store.getById<Row>('ADMIN_USERS', email);
   if (existing) {
@@ -73,7 +73,7 @@ async function ensureMasterRow(store: any): Promise<Row> {
   return row;
 }
 
-async function nextRequestNumber(store: any): Promise<string> {
+async function nextRequestNumber(store: Store): Promise<string> {
   let requestNumber = '';
   do {
     const seq = await store.nextCounter('ADMIN_REQUEST');
@@ -223,7 +223,7 @@ function notificationKey(admin: AdminCtx): string {
   return admin.role === 'MASTER' ? 'MASTER' : admin.email;
 }
 
-function notificationsForAdmin(store: any, admin: AdminCtx): Row[] {
+function notificationsForAdmin(store: Store, admin: AdminCtx): Row[] {
   const wanted = admin.role === 'MASTER' ? ['MASTER', admin.email] : [admin.email];
   return store
     .list<Row>('NOTIFICATIONS')
@@ -323,7 +323,7 @@ adminRouter.get('/requests', requireMaster, (req, res) => {
   res.json({ requests });
 });
 
-async function upsertPermissionRows(store: any, email: string, enabled: boolean, updatedBy: string): Promise<void> {
+async function upsertPermissionRows(store: Store, email: string, enabled: boolean, updatedBy: string): Promise<void> {
   for (const permission of PERMISSIONS) {
     const id = `${email}:${permission}`;
     const existing = store.getById<Row>('ADMIN_PERMISSIONS', id);

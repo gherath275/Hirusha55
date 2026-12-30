@@ -17,7 +17,7 @@ import { cleanText, isEmail, nowIso, randomToken, sha256, upper } from '../lib/u
 import { notifyMaster } from '../lib/notify.js';
 import { REGIONS } from '../db/schema.js';
 import { newId } from '../lib/util.js';
-import type { Row } from '../db/store.js';
+import type { Row, Store } from '../db/store.js';
 
 export const authRouter = Router();
 
@@ -43,7 +43,7 @@ function validatePassword(password: string, confirm: string): void {
   assert(password === confirm, 400, 'Password confirmation does not match.', 'password_mismatch');
 }
 
-export function playerSessionPayload(store: any, playerNumber: string) {
+export function playerSessionPayload(store: Store, playerNumber: string) {
   const profile = store.getById<Row>('PROFILES', playerNumber);
   const priv = store.getById<Row>('PRIVATE_DATA', playerNumber);
   if (!profile || !priv) return null;

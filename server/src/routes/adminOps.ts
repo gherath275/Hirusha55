@@ -9,9 +9,8 @@ import {
   getSchedule,
   getSettings,
   SECTION_TITLES,
-  type Section,
 } from '../lib/schedule.js';
-import { SECTIONS } from '../db/schema.js';
+import { SECTIONS, type Section } from '../db/schema.js';
 import { colomboToUtcMs, COLOMBO_TZ, isValidColomboDateTime, nowColombo, type ColomboParts } from '../lib/time.js';
 import { bool, cleanMultiline, cleanText, nowIso, upper } from '../lib/util.js';
 import { broadcastPlayers, notifyPlayer } from '../lib/notify.js';
@@ -138,12 +137,13 @@ function scheduleView(store: Store, section: Section) {
 adminOpsRouter.get('/control', requireAnyPermission('schedule_management', 'registration_lock', 'player_list_visibility'), (req, res) => {
   const store = req.store;
   refreshEventRows(store);
+  const stats = sectionStats(store);
   res.json({
     sections: SECTIONS.map((section) => ({
       ...scheduleView(store, section),
-      stats: sectionStats(store)[section],
+      stats: stats.find((s) => s.section === section) || null,
     })),
-    stats: sectionStats(store),
+    stats,
     now: { colombo: nowColombo(), iso: nowIso() },
   });
 });
@@ -431,7 +431,7 @@ adminOpsRouter.get('/players', requirePermission('player_management'), (req, res
       lastLoginAt: priv.lastLoginAt || '',
       inSolo: !!solo,
       team: team ? { kind: team.kind, name: team.name, code: team.code } : null,
-      guild: guild ? { id: guild.id, name: guild.name, role: guildMember.role } : null,
+      guild: guild ? { id: guild.id, name: guild.name, role: guildMember?.role || '' } : null,
     };
   });
   res.json({ players, total: players.length });
@@ -672,7 +672,7 @@ adminOpsRouter.post('/teams/:kind/:id/kick', async (req, res) => {
   const membership = findMembership(store, kind, team.id, playerNumber);
   assert(membership && membership.status === 'ACTIVE', 404, 'Player is not a member of this team.', 'not_member');
   const reason = cleanText(req.body?.reason, 200);
-  await removeTeamMember(store, membership, req.admin!.email, reason);
+  await removeTeamMember(store, membership, req.admin!.email);
   await store.update(TEAM_COLLECTION[kind], team.id, { updatedAt: nowIso() });
   await notifyPlayer(store, playerNumber, {
     type: 'TEAM_MEMBER_REMOVED',

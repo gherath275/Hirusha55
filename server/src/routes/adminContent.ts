@@ -499,7 +499,7 @@ adminContentRouter.post('/notifications/send', requirePermission('notification_m
 
   let delivered = 0;
   if (audience === 'ALL') {
-    delivered = await broadcastPlayers(store, { type: 'ADMIN_ANNOUNCEMENT', title, body, link: link || '/dashboard/notifications' });
+    delivered = (await broadcastPlayers(store, { type: 'ADMIN_ANNOUNCEMENT', title, body, link: link || '/dashboard/notifications' })) ? 1 : 0;
   } else if (audience === 'PLAYER') {
     const recipient = cleanText(req.body?.recipient, 40);
     const profile = store.getById<Row>('PROFILES', recipient);

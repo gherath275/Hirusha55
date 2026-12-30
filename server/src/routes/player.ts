@@ -1,21 +1,21 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { HttpError, assert, param } from '../lib/http.js';
 import { requirePlayer } from '../lib/auth.js';
 import { cleanText, isEmail, newId, nowIso } from '../lib/util.js';
 import { REGIONS } from '../db/schema.js';
 import { allPublicSectionStates, computeSectionState, publicSectionState } from '../lib/schedule.js';
 import { buildSectionList, sectionStats, soloEntries, guildList } from '../lib/lists.js';
-import { TEAM_COLLECTION, isActiveStatus, teamView, teamCapacity } from '../lib/teams.js';
+import { TEAM_COLLECTION, isActiveStatus, teamView, teamCapacity, type TeamKind } from '../lib/teams.js';
 import { notifyMaster } from '../lib/notify.js';
 import { notificationsForPlayer, isRead, markRead } from '../lib/notify.js';
-import type { Row } from '../db/store.js';
+import type { Row, Store } from '../db/store.js';
 import { ACHIEVEMENTS } from '../lib/content.js';
 
 export const playerRouter = Router();
 
 playerRouter.use(requirePlayer);
 
-function pairOf(req: any): { playerNumber: string; gamingName: string } {
+function pairOf(req: Request): { playerNumber: string; gamingName: string } {
   const profile = req.store.getById<Row>('PROFILES', req.player!.playerNumber);
   return { playerNumber: req.player!.playerNumber, gamingName: profile?.gamingName || req.player!.playerNumber };
 }
@@ -97,14 +97,14 @@ playerRouter.get('/dashboard', (req, res) => {
   });
 });
 
-function isParticipant(store: any, eventId: string, playerNumber: string): boolean {
+function isParticipant(store: Store, eventId: string, playerNumber: string): boolean {
   return !!store.findOne<Row>(
     'EVENT_PARTICIPANTS',
     (row: Row) => row.eventId === eventId && row.playerNumber === playerNumber && row.status !== 'REMOVED',
   );
 }
 
-function checkAchievement(store: any, id: string, playerNumber: string): boolean {
+function checkAchievement(store: Store, id: string, playerNumber: string): boolean {
   if (id === 'first-registration') return true;
   if (id === 'solo-player') {
     return !!store.findOne<Row>('SOLO_PLAYERS', (row: Row) => row.playerNumber === playerNumber && isActiveStatus(row.status));
@@ -113,7 +113,7 @@ function checkAchievement(store: any, id: string, playerNumber: string): boolean
     return store
       .find<Row>('TEAM_MEMBERS', (row: Row) => row.playerNumber === playerNumber && row.role === 'LEADER' && isActiveStatus(row.status))
       .some((member) => {
-        const kind = member.teamKind;
+        const kind = member.teamKind as TeamKind;
         const team = store.getById<Row>(TEAM_COLLECTION[kind], member.teamId);
         return !!team && isActiveStatus(team.status);
       });
@@ -461,7 +461,7 @@ playerRouter.get('/posts', (req, res) => {
       commentCount: store.find<Row>('COMMENTS', (c) => c.postId === post.id && c.status === 'VISIBLE').length,
       commentsDisabled: post.commentsDisabled === true || post.commentsDisabled === 'true',
     }))
-    .sort((a, b) => {
+    .sort((a: Row, b: Row) => {
       const pin = Number(b.pinned === true || b.pinned === 'true') - Number(a.pinned === true || a.pinned === 'true');
       if (pin !== 0) return pin;
       return String(b.createdAt).localeCompare(String(a.createdAt));
