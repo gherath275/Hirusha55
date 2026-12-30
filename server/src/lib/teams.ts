@@ -73,13 +73,17 @@ export function teamView(
   const members = activeMembers(store, kind, team.id);
   const memberViews: MemberView[] = members.map((member) => ({
     playerNumber: member.playerNumber,
-    gamingName: member.gamingName || member.playerNumber,
+    gamingName:
+      store.getById<Row>('PROFILES', member.playerNumber)?.gamingName ||
+      member.gamingName ||
+      member.playerNumber,
     role: member.role,
     joinedAt: member.joinedAt,
   }));
   memberViews.sort((a, b) => (a.role === 'LEADER' ? -1 : b.role === 'LEADER' ? 1 : 0));
   const active = isActiveStatus(team.status);
   const leader = memberViews.find((m) => m.role === 'LEADER');
+  const leaderProfile = store.getById<Row>('PROFILES', team.leaderPlayerNumber);
   return {
     id: team.id,
     kind,
@@ -87,7 +91,7 @@ export function teamView(
     ...(opts.includeCode ? { code: team.code } : {}),
     ...(kind === 'GUILD' ? { guildId: team.guildId, guildName: team.guildName } : {}),
     leaderPlayerNumber: team.leaderPlayerNumber,
-    leaderGamingName: leader?.gamingName || team.leaderPlayerNumber,
+    leaderGamingName: leader?.gamingName || leaderProfile?.gamingName || team.leaderPlayerNumber,
     capacity,
     memberCount: memberViews.length,
     status: !active ? 'DISBANDED' : memberViews.length >= capacity ? 'FULL' : 'OPEN',

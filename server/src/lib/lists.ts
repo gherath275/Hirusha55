@@ -16,7 +16,8 @@ export function soloEntries(store: Store): SoloEntry[] {
     .sort((a, b) => String(a.joinedAt).localeCompare(String(b.joinedAt)));
   return rows.map((row) => ({
     playerNumber: row.playerNumber,
-    gamingName: row.gamingName || row.playerNumber,
+    gamingName:
+      store.getById<Row>('PROFILES', row.playerNumber)?.gamingName || row.gamingName || row.playerNumber,
     joinedAt: row.joinedAt,
   }));
 }
