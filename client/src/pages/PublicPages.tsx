@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, errMsg, fmtDateTime, SECTION_TITLES, SECTIONS, type Section } from '../lib/api';
 import { Badge, Button, Card, Empty, Notice, Spinner, Tabs, useAsync } from '../components/ui';
@@ -283,7 +284,7 @@ export function HomePage() {
 /* ------------------------------ EVENTS ------------------------------ */
 
 export function PublicEventsPage() {
-  const [filter, setFilter] = useStateFilter('ALL');
+  const [filter, setFilter] = useState('ALL');
   const { data, loading, error } = useAsync(() => api<{ events: EventView[] }>('/events'), []);
   const events = data?.events || [];
   const counts: Record<string, number> = { ALL: events.length };
@@ -320,11 +321,6 @@ export function PublicEventsPage() {
       )}
     </div>
   );
-}
-
-function useStateFilter(initial: string) {
-  const [value, setValue] = (globalThis as { useState?: unknown } as any).__useState ? (globalThis as any).__useState(initial) : [initial, (_: string) => {}];
-  return [value, setValue] as [string, (v: string) => void];
 }
 
 export function PublicEventDetailPage() {
