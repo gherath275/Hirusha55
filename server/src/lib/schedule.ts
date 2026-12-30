@@ -1,224 +1,250 @@
-import { colomboToUtcMs, nowColombo, COLOMBO_TZ } from './time.js';
+import { colomboToUtcMs, nowColombo, COLOMBO_TZ, formatColombo } from './time.js';
 import type { Row, Store } from '../db/store.js';
-import type { Section } from '../db/schema.js';
+import { SECTIONS, type Section, DEFAULT_SETTINGS } from '../db/schema.js';
 
 export type SectionStatus = 'OPEN' | 'LOCKED' | 'SCHEDULED' | 'DISABLED';
 
-export interface SectionState {
+export type LockMode = 'FOLLOW_SCHEDULE' | 'FORCE_OPEN' | 'FORCE_LOCK';
+
+export interface SectionInfo {
   section: Section;
+  title: string;
   status: SectionStatus;
-  /** true only when players may register right now */
-  isOpen: boolean;
-  /** how the current status was produced */
-  source:
-    | 'SCHEDULE'
-    | 'SCHEDULE_DISABLED'
-    | 'MANUAL_OPEN'
-    | 'TEMPORARY_UNLOCK'
-    | 'MANUAL_LOCK'
-    | 'OVERRIDE_EXPIRED';
   statusLabel: string;
+  isOpen: boolean;
+  source: 'SCHEDULE' | 'MANUAL' | 'OVERRIDE' | 'DISABLED';
   detail: string;
-  opensAt: string;
-  closesAt: string;
+  opensAt: number | null;
+  closesAt: number | null;
   nextChangeAt: number | null;
   listVisible: boolean;
-  schedule: Row;
-  settings: Row;
-  timezone: string;
+  lockMode: LockMode;
+  overrideExpiresAt: string | null;
+  schedule: {
+    section: Section;
+    startDate: string;
+    startTime: string;
+    endDate: string;
+    endTime: string;
+    timezone: string;
+    enabled: boolean;
+    opensAt: string | null;
+    closesAt: string | null;
+    updatedAt: string;
+    updatedBy: string;
+  };
+  settings: {
+    section: Section;
+    listVisible: boolean;
+    lockMode: LockMode;
+    overrideExpiresAt: string;
+    overrideReason: string;
+    overrideSetBy: string;
+    overrideSetAt: string;
+    scheduleVersion: number;
+  };
+}
+
+export const SECTION_TITLES: Record<Section, string> = {
+  SOLO: 'Solo Player',
+  DUO: 'Duo Team',
+  SQUAD: 'Squad Team',
+  GUILD: 'Guild',
+};
+
+export function defaultSchedule(section: Section): Row {
+  return {
+    id: section,
+    section,
+    startDate: '',
+    startTime: '',
+    endDate: '',
+    endTime: '',
+    timezone: COLOMBO_TZ,
+    enabled: false,
+    updatedAt: '',
+    updatedBy: '',
+  };
+}
+
+export function defaultSettings(section: Section): Row {
+  return {
+    id: section,
+    section,
+    listVisible: true,
+    lockMode: 'FOLLOW_SCHEDULE',
+    overrideExpiresAt: '',
+    overrideReason: '',
+    overrideSetBy: '',
+    overrideSetAt: '',
+    scheduleVersion: 0,
+  };
 }
 
 export function getSchedule(store: Store, section: Section): Row {
-  return (
-    store.getById<Row>('REGISTRATION_SCHEDULES', section) || {
-      id: section,
-      section,
-      startDate: '',
-      startTime: '',
-      endDate: '',
-      endTime: '',
-      timezone: COLOMBO_TZ,
-      enabled: false,
-      updatedBy: '',
-      updatedAt: '',
-    }
-  );
+  return store.getById<Row>('REGISTRATION_SCHEDULES', section) || defaultSchedule(section);
 }
 
 export function getSettings(store: Store, section: Section): Row {
-  return (
-    store.getById<Row>('SECTION_SETTINGS', section) || {
-      id: section,
-      section,
-      listVisible: false,
-      lockMode: 'FOLLOW_SCHEDULE',
-      overrideExpiresAt: '',
-      overrideReason: '',
-      updatedBy: '',
-      updatedAt: '',
-    }
-  );
+  const row = store.getById<Row>('SECTION_SETTINGS', section);
+  if (row) return { ...defaultSettings(section), ...row };
+  return defaultSettings(section);
 }
 
 /**
- * Effective registration state for one section.
- * Manual overrides always win over the original schedule, exactly as required:
- * a permanent manual unlock is never re-locked because the old deadline passed,
- * and a temporary unlock re-locks automatically when its window expires.
+ * Computes the live registration state for one section from the server clock
+ * (Asia/Colombo). Manual overrides take precedence over the schedule:
+ * - FORCE_OPEN: permanent manual unlock that ignores the original deadline.
+ * - FORCE_LOCK: manual lock, overrides an open window.
+ * - overrideExpiresAt: temporary unlock that re-locks automatically when it expires.
+ * Schedule rules: before start -> SCHEDULED, between start and end -> OPEN,
+ * after end -> LOCKED (unless a manual override is active).
  */
-export function computeSectionState(store: Store, section: Section, now = Date.now()): SectionState {
-  const schedule = getSchedule(store, section);
+export function computeSectionState(store: Store, section: Section): SectionInfo {
+  const schedule = { ...defaultSchedule(section), ...getSchedule(store, section) };
   const settings = getSettings(store, section);
-  const listVisible = settings.listVisible === true || settings.listVisible === 'true';
-  const lockMode = String(settings.lockMode || 'FOLLOW_SCHEDULE');
+  const lockMode = (settings.lockMode as LockMode) || 'FOLLOW_SCHEDULE';
+  const nowDate = nowColombo();
+  const nowMs = colomboToUtcMs(nowDate.date, nowDate.time);
+  const overrideMs = settings.overrideExpiresAt ? Date.parse(settings.overrideExpiresAt) : null;
+  const overrideActive =
+    overrideMs !== null && Number.isFinite(overrideMs) && overrideMs > nowMs && !!settings.overrideSetAt;
 
-  const startMs = schedule.enabled
-    ? colomboToUtcMs(String(schedule.startDate || ''), String(schedule.startTime || ''))
-    : null;
-  const endMs = schedule.enabled
-    ? colomboToUtcMs(String(schedule.endDate || ''), String(schedule.endTime || ''))
-    : null;
+  const opensMs = schedule.startDate && schedule.startTime ? colomboToUtcMs(schedule.startDate, schedule.startTime) : null;
+  const closesMs = schedule.endDate && schedule.endTime ? colomboToUtcMs(schedule.endDate, schedule.endTime) : null;
+  const enabled = schedule.enabled === true || schedule.enabled === 'true';
 
-  const base: Omit<SectionState, 'status' | 'isOpen' | 'source' | 'statusLabel' | 'detail' | 'nextChangeAt'> = {
+  let status: SectionStatus;
+  let source: SectionInfo['source'] = 'SCHEDULE';
+  let detail = '';
+  let nextChangeAt: number | null = null;
+
+  if (lockMode === 'FORCE_OPEN' && !overrideActive) {
+    status = 'OPEN';
+    source = 'MANUAL';
+    detail = settings.overrideReason
+      ? `Manually unlocked by Master Admin — ${settings.overrideReason}`
+      : 'Manually unlocked by Master Admin.';
+  } else if (lockMode === 'FORCE_LOCK') {
+    status = 'LOCKED';
+    source = 'MANUAL';
+    detail = settings.overrideReason
+      ? `Locked by Master Admin — ${settings.overrideReason}`
+      : 'Locked by Master Admin.';
+  } else if (overrideActive) {
+    status = 'OPEN';
+    source = 'OVERRIDE';
+    detail = `Temporary unlock active until ${formatColombo(settings.overrideExpiresAt)} (Asia/Colombo).`;
+    nextChangeAt = overrideMs;
+  } else if (!enabled || opensMs === null || closesMs === null) {
+    status = 'DISABLED';
+    source = 'DISABLED';
+    detail = 'Registration schedule is not enabled for this section.';
+  } else if (nowMs < opensMs) {
+    status = 'SCHEDULED';
+    detail = `Registration opens ${formatColombo(schedule.opensAt || new Date(opensMs))} (Asia/Colombo).`;
+    nextChangeAt = opensMs;
+  } else if (nowMs < closesMs) {
+    status = 'OPEN';
+    detail = `Registration closes ${formatColombo(schedule.closesAt || new Date(closesMs))} (Asia/Colombo).`;
+    nextChangeAt = closesMs;
+  } else {
+    status = 'LOCKED';
+    detail = `Registration closed ${formatColombo(schedule.closesAt || new Date(closesMs))} (Asia/Colombo).`;
+    if (lockMode === 'FOLLOW_SCHEDULE') nextChangeAt = null;
+  }
+
+  if (lockMode === 'FORCE_OPEN' && overrideActive) {
+    // The temporary unlock expired while a permanent unlock was also requested.
+    status = 'OPEN';
+    source = 'MANUAL';
+    nextChangeAt = null;
+  }
+
+  const statusLabel =
+    status === 'OPEN'
+      ? 'OPEN'
+      : status === 'LOCKED'
+        ? 'LOCKED'
+        : status === 'SCHEDULED'
+          ? 'SCHEDULED / CLOSED'
+          : 'CLOSED';
+
+  return {
     section,
-    opensAt: startMs ? new Date(startMs).toISOString() : '',
-    closesAt: endMs ? new Date(endMs).toISOString() : '',
-    listVisible,
-    schedule,
-    settings,
-    timezone: schedule.timezone || COLOMBO_TZ,
-  };
-
-  // 1. Manual lock always wins.
-  if (lockMode === 'FORCE_LOCK') {
-    return {
-      ...base,
-      status: 'LOCKED',
-      isOpen: false,
-      source: 'MANUAL_LOCK',
-      statusLabel: 'LOCKED',
-      detail: settings.overrideReason || 'Registration manually locked by administrator.',
-      nextChangeAt: null,
-    };
-  }
-
-  // 2. Manual / temporary unlock overrides the original schedule.
-  if (lockMode === 'FORCE_OPEN') {
-    const expiry = settings.overrideExpiresAt ? Date.parse(String(settings.overrideExpiresAt)) : NaN;
-    if (Number.isFinite(expiry)) {
-      if (now < expiry) {
-        return {
-          ...base,
-          status: 'OPEN',
-          isOpen: true,
-          source: 'TEMPORARY_UNLOCK',
-          statusLabel: 'OPEN (TEMP UNLOCK)',
-          detail: settings.overrideReason || 'Temporarily unlocked by administrator.',
-          nextChangeAt: expiry,
-        };
-      }
-      // Temporary window expired: fall back to the schedule.
-      return applySchedule(base, schedule, startMs, endMs, now, 'OVERRIDE_EXPIRED');
-    }
-    return {
-      ...base,
-      status: 'OPEN',
-      isOpen: true,
-      source: 'MANUAL_OPEN',
-      statusLabel: 'OPEN (MANUAL)',
-      detail: settings.overrideReason || 'Manually unlocked by administrator.',
-      nextChangeAt: null,
-    };
-  }
-
-  // 3. Follow the configured schedule.
-  return applySchedule(base, schedule, startMs, endMs, now, 'SCHEDULE');
-}
-
-function applySchedule(
-  base: Omit<SectionState, 'status' | 'isOpen' | 'source' | 'statusLabel' | 'detail' | 'nextChangeAt'>,
-  schedule: Row,
-  startMs: number | null,
-  endMs: number | null,
-  now: number,
-  source: 'SCHEDULE' | 'OVERRIDE_EXPIRED',
-): SectionState {
-  if (!schedule.enabled || startMs === null || endMs === null) {
-    return {
-      ...base,
-      status: 'DISABLED',
-      isOpen: false,
-      source: source === 'OVERRIDE_EXPIRED' ? 'OVERRIDE_EXPIRED' : 'SCHEDULE_DISABLED',
-      statusLabel: 'CLOSED',
-      detail: 'No registration window is configured for this section.',
-      nextChangeAt: null,
-    };
-  }
-  if (now < startMs) {
-    return {
-      ...base,
-      status: 'SCHEDULED',
-      isOpen: false,
-      source,
-      statusLabel: 'SCHEDULED',
-      detail: 'Registration has not started yet.',
-      nextChangeAt: startMs,
-    };
-  }
-  if (now <= endMs) {
-    return {
-      ...base,
-      status: 'OPEN',
-      isOpen: true,
-      source,
-      statusLabel: 'OPEN',
-      detail: 'Registration is open.',
-      nextChangeAt: endMs,
-    };
-  }
-  return {
-    ...base,
-    status: 'LOCKED',
-    isOpen: false,
+    title: SECTION_TITLES[section],
+    status,
+    statusLabel,
+    isOpen: status === 'OPEN',
     source,
-    statusLabel: 'LOCKED',
-    detail: 'Registration deadline has passed.',
-    nextChangeAt: null,
-  };
-}
-
-export function allSectionStates(store: Store, now = Date.now()): Record<Section, SectionState> {
-  return {
-    SOLO: computeSectionState(store, 'SOLO', now),
-    DUO: computeSectionState(store, 'DUO', now),
-    SQUAD: computeSectionState(store, 'SQUAD', now),
-    GUILD: computeSectionState(store, 'GUILD', now),
-  };
-}
-
-/** Compact state for public/player APIs (never leaks admin-only internals). */
-export function publicSectionState(state: SectionState) {
-  return {
-    section: state.section,
-    status: state.status,
-    statusLabel: state.statusLabel,
-    isOpen: state.isOpen,
-    detail: state.detail,
-    source: state.source,
-    opensAt: state.opensAt,
-    closesAt: state.closesAt,
-    nextChangeAt: state.nextChangeAt,
-    listVisible: state.listVisible,
-    timezone: state.timezone,
+    detail,
+    opensAt: opensMs,
+    closesAt: closesMs,
+    nextChangeAt,
+    listVisible: settings.listVisible === true || settings.listVisible === 'true',
+    lockMode,
+    overrideExpiresAt: settings.overrideExpiresAt || null,
     schedule: {
-      enabled: state.schedule.enabled === true || state.schedule.enabled === 'true',
-      startDate: state.schedule.startDate || '',
-      startTime: state.schedule.startTime || '',
-      endDate: state.schedule.endDate || '',
-      endTime: state.schedule.endTime || '',
+      section,
+      startDate: schedule.startDate || '',
+      startTime: schedule.startTime || '',
+      endDate: schedule.endDate || '',
+      endTime: schedule.endTime || '',
+      timezone: schedule.timezone || COLOMBO_TZ,
+      enabled,
+      opensAt: schedule.opensAt || (opensMs !== null ? new Date(opensMs).toISOString() : null),
+      closesAt: schedule.closesAt || (closesMs !== null ? new Date(closesMs).toISOString() : null),
+      updatedAt: schedule.updatedAt || '',
+      updatedBy: schedule.updatedBy || '',
     },
-    updatedAt: state.schedule.updatedAt || '',
-    updatedBy: state.schedule.updatedBy || '',
-    serverTime: nowColombo(),
+    settings: {
+      section,
+      listVisible: settings.listVisible === true || settings.listVisible === 'true',
+      lockMode,
+      overrideExpiresAt: settings.overrideExpiresAt || '',
+      overrideReason: settings.overrideReason || '',
+      overrideSetBy: settings.overrideSetBy || '',
+      overrideSetAt: settings.overrideSetAt || '',
+      scheduleVersion: Number(settings.scheduleVersion || 0),
+    },
   };
 }
+
+export function publicSectionState(info: SectionInfo) {
+  return {
+    section: info.section,
+    title: info.title,
+    status: info.status,
+    statusLabel: info.statusLabel,
+    isOpen: info.isOpen,
+    detail: info.detail,
+    opensAt: info.opensAt ? new Date(info.opensAt).toISOString() : null,
+    closesAt: info.closesAt ? new Date(info.closesAt).toISOString() : null,
+    nextChangeAt: info.nextChangeAt ? new Date(info.nextChangeAt).toISOString() : null,
+    listVisible: info.listVisible,
+    schedule: {
+      startDate: info.schedule.startDate,
+      startTime: info.schedule.startTime,
+      endDate: info.schedule.endDate,
+      endTime: info.schedule.endTime,
+      timezone: info.schedule.timezone,
+      enabled: info.schedule.enabled,
+    },
+  };
+}
+
+export function allSectionStates(store: Store): SectionInfo[] {
+  return SECTIONS.map((section) => computeSectionState(store, section));
+}
+
+export function allPublicSectionStates(store: Store) {
+  return allSectionStates(store).map(publicSectionState);
+}
+
+export function storeDefaults(store: Store) {
+  if (!store.getById('SETTINGS', 'app')) {
+    // handled at bootstrap; kept for completeness
+  }
+}
+
+export { DEFAULT_SETTINGS };
