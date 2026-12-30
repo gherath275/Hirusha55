@@ -228,7 +228,7 @@ export function HomePage() {
             ))}
           </div>
         ) : (
-          <Empty title="No upcoming events" sub="New tournaments will be announced here soon." icon="events" />
+          <Empty title="No upcoming events" sub="New tournaments will be announced here soon." icon={<Icon name="events" className="h-8 w-8 text-mute" />} />
         )}
       </section>
 
@@ -317,7 +317,7 @@ export function PublicEventsPage() {
           ))}
         </div>
       ) : (
-        <Empty title="No events found" sub="Try another status filter." icon="events" />
+        <Empty title="No events found" sub="Try another status filter." icon={<Icon name="events" className="h-8 w-8 text-mute" />} />
       )}
     </div>
   );

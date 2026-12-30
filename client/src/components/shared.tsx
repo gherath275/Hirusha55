@@ -269,7 +269,7 @@ export function ListResults({ section, listed }: { section: Section; listed: Sec
     return <Notice kind="warn">This player list is currently hidden by the administrator.</Notice>;
   }
   if (!listed.items.length) {
-    return <Empty title="No entries yet" sub="Registrations will appear here once players join." icon="lists" />;
+    return <Empty title="No entries yet" sub="Registrations will appear here once players join." />;
   }
   if (section === 'SOLO') {
     const items = listed.items as { playerNumber: string; gamingName: string; joinedAt?: string }[];
