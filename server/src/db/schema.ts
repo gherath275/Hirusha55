@@ -18,7 +18,7 @@ export const COLLECTIONS: Record<string, string[]> = {
   TEAM_JOIN_REQUESTS: ['id', 'teamKind', 'teamId', 'playerNumber', 'gamingName', 'status', 'method', 'createdAt', 'decidedAt', 'decidedBy'],
   GUILDS: ['id', 'name', 'tag', 'description', 'leaderPlayerNumber', 'status', 'createdAt', 'updatedAt', 'updatedBy'],
   GUILD_MEMBERS: ['id', 'guildId', 'playerNumber', 'gamingName', 'role', 'status', 'joinedAt', 'updatedAt', 'updatedBy'],
-  EVENTS: ['id', 'title', 'description', 'bannerUrl', 'eventDate', 'startTime', 'endTime', 'regStartDate', 'regStartTime', 'regEndDate', 'regEndTime', 'gameMode', 'category', 'maxParticipants', 'rules', 'prizeInfo', 'youtubeUrl', 'status', 'published', 'reminder24h', 'reminder1h', 'reminder15m', 'reminderStart', 'customReminder', 'createdAt', 'updatedAt', 'createdBy'],
+  EVENTS: ['id', 'title', 'description', 'bannerUrl', 'eventDate', 'startTime', 'endTime', 'regStartDate', 'regStartTime', 'regEndDate', 'regEndTime', 'gameMode', 'category', 'maxParticipants', 'rules', 'prizeInfo', 'youtubeUrl', 'status', 'published', 'reminder24h', 'reminder1h', 'reminder15m', 'reminderStart', 'customReminder', 'createdAt', 'updatedAt', 'createdBy', 'manualStatus'],
   EVENT_PARTICIPANTS: ['id', 'eventId', 'eventTitle', 'playerNumber', 'gamingName', 'status', 'joinedAt'],
   EVENT_REMINDERS: ['id', 'eventId', 'key', 'label', 'scheduledAt', 'sent', 'sentAt', 'createdAt'],
   EVENT_POSTS: ['id', 'title', 'body', 'type', 'imageUrl', 'youtubeUrl', 'eventId', 'pinned', 'commentsDisabled', 'status', 'createdAt', 'updatedAt', 'author'],
