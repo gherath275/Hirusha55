@@ -3,7 +3,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import type { Row } from '../db/store.js';
 import { config, masterPasswordConfigured } from '../config.js';
-import { HttpError, assert } from '../lib/http.js';
+import { HttpError, assert, param } from '../lib/http.js';
 import {
   adminPermissions,
   clearSessionCookie,
@@ -249,7 +249,7 @@ adminRouter.post('/notifications/read-all', async (req, res) => {
 });
 
 adminRouter.post('/notifications/:id/read', async (req, res) => {
-  const notification = req.store.getById<Row>('NOTIFICATIONS', req.params.id);
+  const notification = req.store.getById<Row>('NOTIFICATIONS', param(req, 'id'));
   assert(notification, 404, 'Notification not found.', 'not_found');
   await markRead(req.store, notification.id, notificationKey(req.admin!));
   res.json({ message: 'Notification marked as read.' });
@@ -339,7 +339,7 @@ async function upsertPermissionRows(store: any, email: string, enabled: boolean,
 
 adminRouter.post('/requests/:id/approve', requireMaster, async (req, res) => {
   const store = req.store;
-  const request = store.getById<Row>('ADMIN_ACCESS_REQUESTS', req.params.id);
+  const request = store.getById<Row>('ADMIN_ACCESS_REQUESTS', param(req, 'id'));
   assert(request, 404, 'Access request not found.', 'not_found');
   assert(request.status === 'PENDING', 409, `This request is already ${request.status}.`, 'not_pending');
   const now = nowIso();
@@ -398,7 +398,7 @@ adminRouter.post('/requests/:id/approve', requireMaster, async (req, res) => {
 
 adminRouter.post('/requests/:id/reject', requireMaster, async (req, res) => {
   const store = req.store;
-  const request = store.getById<Row>('ADMIN_ACCESS_REQUESTS', req.params.id);
+  const request = store.getById<Row>('ADMIN_ACCESS_REQUESTS', param(req, 'id'));
   assert(request, 404, 'Access request not found.', 'not_found');
   assert(request.status === 'PENDING', 409, `This request is already ${request.status}.`, 'not_pending');
   const now = nowIso();
@@ -465,8 +465,8 @@ adminRouter.get('/admins', requireMaster, (req, res) => {
 
 adminRouter.put('/admins/:email/permissions/:permission', requireMaster, async (req, res) => {
   const store = req.store;
-  const email = String(req.params.email || '').toLowerCase();
-  const permission = String(req.params.permission || '') as Permission;
+  const email = String(param(req, 'email') || '').toLowerCase();
+  const permission = String(param(req, 'permission') || '') as Permission;
   assert(email !== config.masterEmail, 403, 'Master Admin permissions cannot be modified.', 'master_only');
   assert((PERMISSIONS as readonly string[]).includes(permission), 400, 'Unknown permission.', 'bad_permission');
   const adminRow = store.getById<Row>('ADMIN_USERS', email);
@@ -492,7 +492,7 @@ adminRouter.put('/admins/:email/permissions/:permission', requireMaster, async (
 
 adminRouter.post('/admins/:email/status', requireMaster, async (req, res) => {
   const store = req.store;
-  const email = String(req.params.email || '').toLowerCase();
+  const email = String(param(req, 'email') || '').toLowerCase();
   assert(email !== config.masterEmail, 403, 'Master Admin cannot be suspended, revoked or changed.', 'master_only');
   const adminRow = store.getById<Row>('ADMIN_USERS', email);
   assert(adminRow && adminRow.role === 'SUB', 404, 'Sub admin not found.', 'not_found');
@@ -609,7 +609,7 @@ adminRouter.get('/reset-requests', requireMaster, (req, res) => {
 
 adminRouter.post('/reset-requests/:id/issue', requireMaster, async (req, res) => {
   const store = req.store;
-  const request = store.getById<Row>('PASSWORD_RESET_REQUESTS', req.params.id);
+  const request = store.getById<Row>('PASSWORD_RESET_REQUESTS', param(req, 'id'));
   assert(request, 404, 'Reset request not found.', 'not_found');
   assert(['PENDING', 'LINK_SENT', 'EXPIRED'].includes(String(request.status)), 409, 'This reset request was already used.', 'already_used');
   const token = randomToken(24);
@@ -647,7 +647,7 @@ adminRouter.get('/support', requireAdmin, (req, res) => {
 
 adminRouter.put('/support/:id', requirePermission('player_management'), async (req, res) => {
   const store = req.store;
-  const ticket = store.getById<Row>('SUPPORT_REQUESTS', req.params.id);
+  const ticket = store.getById<Row>('SUPPORT_REQUESTS', param(req, 'id'));
   assert(ticket, 404, 'Support request not found.', 'not_found');
   const status = String(req.body?.status || ticket.status).toUpperCase();
   assert(['OPEN', 'ANSWERED', 'CLOSED'].includes(status), 400, 'Invalid support status.', 'bad_status');

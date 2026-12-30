@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { HttpError, assert } from '../lib/http.js';
+import { HttpError, assert, param } from '../lib/http.js';
 import { requirePlayer } from '../lib/auth.js';
 import { cleanText, newId, nowIso } from '../lib/util.js';
 import { computeSectionState } from '../lib/schedule.js';
@@ -142,7 +142,7 @@ teamsRouter.get('/', (req, res) => {
 
 teamsRouter.post('/:kind/create', async (req, res) => {
   const store = req.store;
-  const kind = parseKind(req.params.kind);
+  const kind = parseKind(param(req, 'kind'));
   requireSectionOpen(store, kind);
   const playerNumber = req.player!.playerNumber;
   assertNoOtherTeam(store, kind, playerNumber);
@@ -200,7 +200,7 @@ teamsRouter.post('/:kind/create', async (req, res) => {
 
 teamsRouter.post('/:kind/join-code', async (req, res) => {
   const store = req.store;
-  const kind = parseKind(req.params.kind);
+  const kind = parseKind(param(req, 'kind'));
   requireSectionOpen(store, kind);
   const code = cleanText(req.body?.code, 12).toUpperCase();
   assert(code.length >= 4, 400, 'Please enter the Team Code.', 'invalid_code');
@@ -241,7 +241,7 @@ function ensureCapacity(store: Store, kind: TeamKind, team: Row): void {
 
 teamsRouter.get('/:kind/open', (req, res) => {
   const store = req.store;
-  const kind = parseKind(req.params.kind);
+  const kind = parseKind(param(req, 'kind'));
   requireSectionOpen(store, kind, true);
   const playerNumber = req.player!.playerNumber;
   let teams = store.find<Row>(
@@ -260,9 +260,9 @@ teamsRouter.get('/:kind/open', (req, res) => {
 
 teamsRouter.post('/:kind/:teamId/join-open', async (req, res) => {
   const store = req.store;
-  const kind = parseKind(req.params.kind);
+  const kind = parseKind(param(req, 'kind'));
   requireSectionOpen(store, kind, true);
-  const team = getTeam(store, kind, req.params.teamId);
+  const team = getTeam(store, kind, param(req, 'teamId'));
   if (!(team.openJoin === true || team.openJoin === 'true')) {
     throw new HttpError(403, 'This team has disabled Open Joining.', 'open_join_disabled');
   }
@@ -302,8 +302,8 @@ teamsRouter.post('/:kind/:teamId/join-open', async (req, res) => {
 
 teamsRouter.get('/:kind/:teamId', (req, res) => {
   const store = req.store;
-  const kind = parseKind(req.params.kind);
-  const team = getTeam(store, kind, req.params.teamId);
+  const kind = parseKind(param(req, 'kind'));
+  const team = getTeam(store, kind, param(req, 'teamId'));
   const membership = findMembership(store, kind, team.id, req.player!.playerNumber);
   const requests =
     membership?.role === 'LEADER'
@@ -324,8 +324,8 @@ teamsRouter.get('/:kind/:teamId', (req, res) => {
 
 teamsRouter.patch('/:kind/:teamId', async (req, res) => {
   const store = req.store;
-  const kind = parseKind(req.params.kind);
-  const team = getTeam(store, kind, req.params.teamId);
+  const kind = parseKind(param(req, 'kind'));
+  const team = getTeam(store, kind, param(req, 'teamId'));
   const membership = findMembership(store, kind, team.id, req.player!.playerNumber);
   if (!membership || membership.role !== 'LEADER') {
     throw new HttpError(403, 'Only the Team Leader can change team settings.', 'not_leader');
@@ -344,15 +344,15 @@ teamsRouter.patch('/:kind/:teamId', async (req, res) => {
 
 teamsRouter.post('/:kind/:teamId/requests/:requestId/:decision', async (req, res) => {
   const store = req.store;
-  const kind = parseKind(req.params.kind);
-  const decision = String(req.params.decision).toLowerCase();
+  const kind = parseKind(param(req, 'kind'));
+  const decision = String(param(req, 'decision')).toLowerCase();
   assert(decision === 'accept' || decision === 'reject', 400, 'Unknown decision.', 'bad_decision');
-  const team = getTeam(store, kind, req.params.teamId);
+  const team = getTeam(store, kind, param(req, 'teamId'));
   const membership = findMembership(store, kind, team.id, req.player!.playerNumber);
   if (!membership || membership.role !== 'LEADER') {
     throw new HttpError(403, 'Only the Team Leader can respond to join requests.', 'not_leader');
   }
-  const request = store.getById<Row>('TEAM_JOIN_REQUESTS', req.params.requestId);
+  const request = store.getById<Row>('TEAM_JOIN_REQUESTS', param(req, 'requestId'));
   assert(request && request.teamId === team.id && request.status === 'PENDING', 404, 'Join request not found.', 'not_found');
 
   if (decision === 'reject') {
@@ -396,8 +396,8 @@ teamsRouter.post('/:kind/:teamId/requests/:requestId/:decision', async (req, res
 
 teamsRouter.post('/:kind/:teamId/kick', async (req, res) => {
   const store = req.store;
-  const kind = parseKind(req.params.kind);
-  const team = getTeam(store, kind, req.params.teamId);
+  const kind = parseKind(param(req, 'kind'));
+  const team = getTeam(store, kind, param(req, 'teamId'));
   const membership = findMembership(store, kind, team.id, req.player!.playerNumber);
   if (!membership || membership.role !== 'LEADER') {
     throw new HttpError(403, 'Only the Team Leader can remove members.', 'not_leader');
@@ -419,8 +419,8 @@ teamsRouter.post('/:kind/:teamId/kick', async (req, res) => {
 
 teamsRouter.post('/:kind/:teamId/leave', async (req, res) => {
   const store = req.store;
-  const kind = parseKind(req.params.kind);
-  const team = getTeam(store, kind, req.params.teamId);
+  const kind = parseKind(param(req, 'kind'));
+  const team = getTeam(store, kind, param(req, 'teamId'));
   const playerNumber = req.player!.playerNumber;
   const membership = findMembership(store, kind, team.id, playerNumber);
   assert(membership, 404, 'You are not a member of this team.', 'not_member');
@@ -452,8 +452,8 @@ teamsRouter.post('/:kind/:teamId/leave', async (req, res) => {
 
 teamsRouter.post('/:kind/:teamId/disband', async (req, res) => {
   const store = req.store;
-  const kind = parseKind(req.params.kind);
-  const team = getTeam(store, kind, req.params.teamId);
+  const kind = parseKind(param(req, 'kind'));
+  const team = getTeam(store, kind, param(req, 'teamId'));
   const membership = findMembership(store, kind, team.id, req.player!.playerNumber);
   if (!membership || membership.role !== 'LEADER') {
     throw new HttpError(403, 'Only the Team Leader can disband the team.', 'not_leader');

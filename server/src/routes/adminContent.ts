@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type { Row } from '../db/store.js';
-import { assert } from '../lib/http.js';
+import { assert, param } from '../lib/http.js';
 import { logActivity, requireAdmin, requireMaster, requirePermission } from '../lib/auth.js';
 import { bool, cleanDate, cleanMultiline, cleanText, cleanTime, cleanUrl, newId, nowIso, toInt, upper, youtubeId } from '../lib/util.js';
 import {
@@ -183,7 +183,7 @@ adminContentRouter.post('/events', requirePermission('event_management'), async 
 
 adminContentRouter.put('/events/:id', requirePermission('event_management'), async (req, res) => {
   const store = req.store;
-  const existing = store.getById<Row>('EVENTS', req.params.id);
+  const existing = store.getById<Row>('EVENTS', param(req, 'id'));
   assert(existing && existing.manualStatus !== 'DELETED', 404, 'Event not found.', 'not_found');
   const prevSnapshot = { ...existing };
   const fields = buildEventFields(req.body || {}, existing);
@@ -211,7 +211,7 @@ adminContentRouter.put('/events/:id', requirePermission('event_management'), asy
 
 adminContentRouter.delete('/events/:id', requirePermission('event_management'), async (req, res) => {
   const store = req.store;
-  const existing = store.getById<Row>('EVENTS', req.params.id);
+  const existing = store.getById<Row>('EVENTS', param(req, 'id'));
   assert(existing && existing.manualStatus !== 'DELETED', 404, 'Event not found.', 'not_found');
   await removeEventReminders(store, existing.id);
   await store.update('EVENTS', existing.id, {
@@ -234,7 +234,7 @@ adminContentRouter.delete('/events/:id', requirePermission('event_management'), 
 
 adminContentRouter.get('/events/:id/participants', requirePermission('event_management'), (req, res) => {
   const store = req.store;
-  const event = store.getById<Row>('EVENTS', req.params.id);
+  const event = store.getById<Row>('EVENTS', param(req, 'id'));
   assert(event, 404, 'Event not found.', 'not_found');
   const participants = store
     .find<Row>('EVENT_PARTICIPANTS', (row) => row.eventId === event.id && row.status !== 'REMOVED')
@@ -329,7 +329,7 @@ adminContentRouter.post('/posts', requirePermission('post_management'), async (r
 
 adminContentRouter.put('/posts/:id', requirePermission('post_management'), async (req, res) => {
   const store = req.store;
-  const existing = store.getById<Row>('EVENT_POSTS', req.params.id);
+  const existing = store.getById<Row>('EVENT_POSTS', param(req, 'id'));
   assert(existing, 404, 'Post not found.', 'not_found');
   const prevStatus = String(existing.status);
   const fields = buildPostFields(req.body || {}, existing);
@@ -360,7 +360,7 @@ adminContentRouter.put('/posts/:id', requirePermission('post_management'), async
 
 adminContentRouter.put('/posts/:id/flags', requirePermission('post_management'), async (req, res) => {
   const store = req.store;
-  const existing = store.getById<Row>('EVENT_POSTS', req.params.id);
+  const existing = store.getById<Row>('EVENT_POSTS', param(req, 'id'));
   assert(existing, 404, 'Post not found.', 'not_found');
   const patch: Row = { updatedAt: nowIso() };
   const notes: string[] = [];
@@ -388,7 +388,7 @@ adminContentRouter.put('/posts/:id/flags', requirePermission('post_management'),
 
 adminContentRouter.delete('/posts/:id', requirePermission('post_management'), async (req, res) => {
   const store = req.store;
-  const existing = store.getById<Row>('EVENT_POSTS', req.params.id);
+  const existing = store.getById<Row>('EVENT_POSTS', param(req, 'id'));
   assert(existing, 404, 'Post not found.', 'not_found');
   for (const comment of store.find<Row>('COMMENTS', (row) => row.postId === existing.id)) {
     await store.remove('COMMENTS', comment.id);
@@ -424,7 +424,7 @@ adminContentRouter.get('/comments', requirePermission('comment_management'), (re
 
 adminContentRouter.put('/comments/:id', requirePermission('comment_management'), async (req, res) => {
   const store = req.store;
-  const comment = store.getById<Row>('COMMENTS', req.params.id);
+  const comment = store.getById<Row>('COMMENTS', param(req, 'id'));
   assert(comment, 404, 'Comment not found.', 'not_found');
   const status = upper(req.body?.status, 20);
   assert(['VISIBLE', 'HIDDEN'].includes(status), 400, 'Status must be VISIBLE or HIDDEN.', 'bad_status');
@@ -449,7 +449,7 @@ adminContentRouter.put('/comments/:id', requirePermission('comment_management'),
 
 adminContentRouter.delete('/comments/:id', requirePermission('comment_management'), async (req, res) => {
   const store = req.store;
-  const comment = store.getById<Row>('COMMENTS', req.params.id);
+  const comment = store.getById<Row>('COMMENTS', param(req, 'id'));
   assert(comment, 404, 'Comment not found.', 'not_found');
   await store.update('COMMENTS', comment.id, {
     status: 'DELETED',

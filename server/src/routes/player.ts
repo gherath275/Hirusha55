@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { HttpError, assert } from '../lib/http.js';
+import { HttpError, assert, param } from '../lib/http.js';
 import { requirePlayer } from '../lib/auth.js';
 import { cleanText, isEmail, newId, nowIso } from '../lib/util.js';
 import { REGIONS } from '../db/schema.js';
@@ -316,7 +316,7 @@ playerRouter.post('/solo/leave', async (req, res) => {
 /* --------------------------- PLAYER LISTS --------------------------- */
 
 playerRouter.get('/lists/:section', (req, res) => {
-  const section = String(req.params.section || '').toUpperCase();
+  const section = String(param(req, 'section') || '').toUpperCase();
   assert(['SOLO', 'DUO', 'SQUAD', 'GUILD'].includes(section), 400, 'Unknown section.', 'bad_section');
   const listed = buildSectionList(req.store, section as any);
   if (!listed.visible) {
@@ -345,7 +345,7 @@ playerRouter.post('/notifications/read-all', async (req, res) => {
 });
 
 playerRouter.post('/notifications/:id/read', async (req, res) => {
-  const notification = req.store.getById<Row>('NOTIFICATIONS', req.params.id);
+  const notification = req.store.getById<Row>('NOTIFICATIONS', param(req, 'id'));
   assert(notification, 404, 'Notification not found.', 'not_found');
   await markRead(req.store, notification.id, req.player!.playerNumber);
   res.json({ message: 'Notification marked as read.' });
@@ -409,7 +409,7 @@ playerRouter.get('/events', (req, res) => {
 playerRouter.post('/events/:id/join', async (req, res) => {
   const store = req.store;
   const playerNumber = req.player!.playerNumber;
-  const event = store.getById<Row>('EVENTS', req.params.id);
+  const event = store.getById<Row>('EVENTS', param(req, 'id'));
   assert(event && event.status !== 'DELETED', 404, 'Event not found.', 'not_found');
   const now = Date.now();
   const regOpen = event.registrationStatus === 'OPEN';
@@ -442,7 +442,7 @@ playerRouter.post('/events/:id/join', async (req, res) => {
 playerRouter.post('/events/:id/leave', async (req, res) => {
   const existing = req.store.findOne<Row>(
     'EVENT_PARTICIPANTS',
-    (row) => row.eventId === req.params.id && row.playerNumber === req.player!.playerNumber && row.status !== 'REMOVED',
+    (row) => row.eventId === param(req, 'id') && row.playerNumber === req.player!.playerNumber && row.status !== 'REMOVED',
   );
   assert(existing, 404, 'You are not registered for this event.', 'not_joined');
   await req.store.update('EVENT_PARTICIPANTS', existing.id, { status: 'REMOVED' });
@@ -471,7 +471,7 @@ playerRouter.get('/posts', (req, res) => {
 
 playerRouter.post('/posts/:id/comments', async (req, res) => {
   const store = req.store;
-  const post = store.getById<Row>('EVENT_POSTS', req.params.id);
+  const post = store.getById<Row>('EVENT_POSTS', param(req, 'id'));
   assert(post && post.status === 'PUBLISHED', 404, 'Post not found.', 'not_found');
   if (post.commentsDisabled === true || post.commentsDisabled === 'true') {
     throw new HttpError(403, 'Comments are disabled on this post.', 'comments_disabled');
@@ -501,13 +501,13 @@ playerRouter.post('/posts/:id/comments', async (req, res) => {
 
 playerRouter.get('/posts/:id/comments', (req, res) => {
   const rows = req.store
-    .find<Row>('COMMENTS', (row) => row.postId === req.params.id && row.status === 'VISIBLE')
+    .find<Row>('COMMENTS', (row) => row.postId === param(req, 'id') && row.status === 'VISIBLE')
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
   res.json({ comments: rows });
 });
 
 playerRouter.delete('/comments/:id', async (req, res) => {
-  const comment = req.store.getById<Row>('COMMENTS', req.params.id);
+  const comment = req.store.getById<Row>('COMMENTS', param(req, 'id'));
   assert(comment, 404, 'Comment not found.', 'not_found');
   assert(comment.playerNumber === req.player!.playerNumber, 403, 'You can only delete your own comments.', 'forbidden');
   await req.store.remove('COMMENTS', comment.id);

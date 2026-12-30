@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type { Row, Store } from '../db/store.js';
-import { HttpError, assert } from '../lib/http.js';
+import { HttpError, assert, param } from '../lib/http.js';
 import { logActivity, requireAdmin, requirePermission, revokeSessions, type AdminCtx } from '../lib/auth.js';
 import { requireAnyPermission, teamPermission } from '../lib/adminMeta.js';
 import {
@@ -152,7 +152,7 @@ adminOpsRouter.get('/control', requireAnyPermission('schedule_management', 'regi
 
 adminOpsRouter.put('/schedules/:section', requirePermission('schedule_management'), async (req, res) => {
   const store = req.store;
-  const section = parseSection(req.params.section);
+  const section = parseSection(param(req, 'section'));
   const body = req.body || {};
   const startDate = cleanText(body.startDate, 10);
   const startTime = cleanText(body.startTime, 5);
@@ -210,7 +210,7 @@ adminOpsRouter.put('/schedules/:section', requirePermission('schedule_management
 
 adminOpsRouter.post('/schedules/:section/extend', requirePermission('schedule_management'), async (req, res) => {
   const store = req.store;
-  const section = parseSection(req.params.section);
+  const section = parseSection(param(req, 'section'));
   const schedule = getSchedule(store, section);
   const minutes = Number(req.body?.extendMinutes || 0);
   assert(Number.isFinite(minutes) && minutes > 0 && minutes <= 30 * 24 * 60, 400, 'Extension must be between 1 minute and 30 days.', 'invalid_extension');
@@ -262,7 +262,7 @@ adminOpsRouter.post('/schedules/:section/extend', requirePermission('schedule_ma
 
 adminOpsRouter.post('/schedules/:section/reset', requirePermission('schedule_management'), async (req, res) => {
   const store = req.store;
-  const section = parseSection(req.params.section);
+  const section = parseSection(param(req, 'section'));
   const prev = computeSectionState(store, section);
   const fresh = defaultSchedule(section);
   const now = nowIso();
@@ -296,7 +296,7 @@ adminOpsRouter.post('/schedules/:section/reset', requirePermission('schedule_man
 
 adminOpsRouter.post('/sections/:section/lock', requirePermission('registration_lock'), async (req, res) => {
   const store = req.store;
-  const section = parseSection(req.params.section);
+  const section = parseSection(param(req, 'section'));
   const reason = cleanText(req.body?.reason, 300);
   const prev = computeSectionState(store, section);
   const now = nowIso();
@@ -327,7 +327,7 @@ adminOpsRouter.post('/sections/:section/lock', requirePermission('registration_l
 
 adminOpsRouter.post('/sections/:section/unlock', requirePermission('registration_lock'), async (req, res) => {
   const store = req.store;
-  const section = parseSection(req.params.section);
+  const section = parseSection(param(req, 'section'));
   const mode = String(req.body?.mode || 'PERMANENT').toUpperCase();
   assert(['PERMANENT', 'TEMPORARY'].includes(mode), 400, 'Unlock mode must be PERMANENT or TEMPORARY.', 'bad_mode');
   const reason = cleanText(req.body?.reason, 300);
@@ -381,7 +381,7 @@ adminOpsRouter.post('/sections/:section/unlock', requirePermission('registration
 
 adminOpsRouter.put('/sections/:section/visibility', requirePermission('player_list_visibility'), async (req, res) => {
   const store = req.store;
-  const section = parseSection(req.params.section);
+  const section = parseSection(param(req, 'section'));
   assert(req.body?.listVisible !== undefined, 400, 'listVisible is required.', 'missing_visibility');
   const listVisible = bool(req.body.listVisible);
   const prev = computeSectionState(store, section);
@@ -439,7 +439,7 @@ adminOpsRouter.get('/players', requirePermission('player_management'), (req, res
 
 adminOpsRouter.get('/players/:playerNumber', requirePermission('player_management'), (req, res) => {
   const store = req.store;
-  const profile = store.getById<Row>('PROFILES', req.params.playerNumber);
+  const profile = store.getById<Row>('PROFILES', param(req, 'playerNumber'));
   assert(profile, 404, 'Player not found.', 'not_found');
   const priv = store.getById<Row>('PRIVATE_DATA', profile.playerNumber) || {};
   res.json({
@@ -462,7 +462,7 @@ adminOpsRouter.get('/players/:playerNumber', requirePermission('player_managemen
 
 adminOpsRouter.put('/players/:playerNumber/status', requirePermission('player_management'), async (req, res) => {
   const store = req.store;
-  const profile = store.getById<Row>('PROFILES', req.params.playerNumber);
+  const profile = store.getById<Row>('PROFILES', param(req, 'playerNumber'));
   assert(profile, 404, 'Player not found.', 'not_found');
   const status = upper(req.body?.status, 20);
   assert(['ACTIVE', 'SUSPENDED', 'BANNED'].includes(status), 400, 'Status must be ACTIVE, SUSPENDED or BANNED.', 'bad_status');
@@ -512,7 +512,7 @@ adminOpsRouter.get('/solo', requirePermission('solo_management'), (req, res) => 
 
 adminOpsRouter.post('/solo/:playerNumber/remove', requirePermission('solo_management'), async (req, res) => {
   const store = req.store;
-  const playerNumber = String(req.params.playerNumber || '');
+  const playerNumber = String(param(req, 'playerNumber') || '');
   const row = store.findOne<Row>('SOLO_PLAYERS', (r) => r.playerNumber === playerNumber && r.status === 'ACTIVE');
   assert(row, 404, 'Player is not in the Solo list.', 'not_found');
   const reason = cleanText(req.body?.reason, 300);
@@ -535,7 +535,7 @@ adminOpsRouter.post('/solo/:playerNumber/remove', requirePermission('solo_manage
 
 adminOpsRouter.post('/solo/:playerNumber/restore', requirePermission('solo_management'), async (req, res) => {
   const store = req.store;
-  const playerNumber = String(req.params.playerNumber || '');
+  const playerNumber = String(param(req, 'playerNumber') || '');
   const profile = store.getById<Row>('PROFILES', playerNumber);
   assert(profile, 404, 'Player not found.', 'not_found');
   assert(profile.status === 'ACTIVE', 409, 'Only active players can be restored to the Solo list.', 'player_inactive');
@@ -599,8 +599,8 @@ adminOpsRouter.get('/teams', requireAnyPermission('duo_management', 'squad_manag
 
 adminOpsRouter.get('/teams/:kind/:id', (req, res) => {
   const store = req.store;
-  const kind = parseKind(req.params.kind);
-  const team = store.getById<Row>(TEAM_COLLECTION[kind], req.params.id);
+  const kind = parseKind(param(req, 'kind'));
+  const team = store.getById<Row>(TEAM_COLLECTION[kind], param(req, 'id'));
   assert(team, 404, 'Team not found.', 'not_found');
   const admin = req.admin!;
   const permitted =
@@ -618,8 +618,8 @@ adminOpsRouter.get('/teams/:kind/:id', (req, res) => {
 
 adminOpsRouter.post('/teams/:kind/:id/rename', async (req, res) => {
   const store = req.store;
-  const kind = parseKind(req.params.kind);
-  const team = store.getById<Row>(TEAM_COLLECTION[kind], req.params.id);
+  const kind = parseKind(param(req, 'kind'));
+  const team = store.getById<Row>(TEAM_COLLECTION[kind], param(req, 'id'));
   assert(team, 404, 'Team not found.', 'not_found');
   assert(team.status === 'ACTIVE', 409, 'Only active teams can be edited.', 'team_inactive');
   const name = cleanText(req.body?.name, 40);
@@ -638,8 +638,8 @@ adminOpsRouter.post('/teams/:kind/:id/rename', async (req, res) => {
 
 adminOpsRouter.post('/teams/:kind/:id/disband', async (req, res) => {
   const store = req.store;
-  const kind = parseKind(req.params.kind);
-  const team = store.getById<Row>(TEAM_COLLECTION[kind], req.params.id);
+  const kind = parseKind(param(req, 'kind'));
+  const team = store.getById<Row>(TEAM_COLLECTION[kind], param(req, 'id'));
   assert(team, 404, 'Team not found.', 'not_found');
   assert(team.status === 'ACTIVE', 409, 'This team is already disbanded.', 'team_inactive');
   const members = store.find<Row>('TEAM_MEMBERS', (row) => row.teamKind === kind && row.teamId === team.id && row.status === 'ACTIVE');
@@ -664,8 +664,8 @@ adminOpsRouter.post('/teams/:kind/:id/disband', async (req, res) => {
 
 adminOpsRouter.post('/teams/:kind/:id/kick', async (req, res) => {
   const store = req.store;
-  const kind = parseKind(req.params.kind);
-  const team = store.getById<Row>(TEAM_COLLECTION[kind], req.params.id);
+  const kind = parseKind(param(req, 'kind'));
+  const team = store.getById<Row>(TEAM_COLLECTION[kind], param(req, 'id'));
   assert(team, 404, 'Team not found.', 'not_found');
   assert(team.status === 'ACTIVE', 409, 'Team is not active.', 'team_inactive');
   const playerNumber = cleanText(req.body?.playerNumber, 40);
@@ -692,8 +692,8 @@ adminOpsRouter.post('/teams/:kind/:id/kick', async (req, res) => {
 
 adminOpsRouter.post('/teams/:kind/:id/regenerate-code', async (req, res) => {
   const store = req.store;
-  const kind = parseKind(req.params.kind);
-  const team = store.getById<Row>(TEAM_COLLECTION[kind], req.params.id);
+  const kind = parseKind(param(req, 'kind'));
+  const team = store.getById<Row>(TEAM_COLLECTION[kind], param(req, 'id'));
   assert(team, 404, 'Team not found.', 'not_found');
   assert(team.status === 'ACTIVE', 409, 'Team is not active.', 'team_inactive');
   const code = generateTeamCode(store);
@@ -774,7 +774,7 @@ adminOpsRouter.post('/guilds', requirePermission('guild_management'), async (req
 
 adminOpsRouter.put('/guilds/:id', requirePermission('guild_management'), async (req, res) => {
   const store = req.store;
-  const guild = store.getById<Row>('GUILDS', req.params.id);
+  const guild = store.getById<Row>('GUILDS', param(req, 'id'));
   assert(guild, 404, 'Guild not found.', 'not_found');
   const patch: Row = { updatedAt: nowIso(), updatedBy: req.admin!.email };
   if (req.body?.name !== undefined) {
@@ -804,7 +804,7 @@ adminOpsRouter.put('/guilds/:id', requirePermission('guild_management'), async (
 
 adminOpsRouter.delete('/guilds/:id', requirePermission('guild_management'), async (req, res) => {
   const store = req.store;
-  const guild = store.getById<Row>('GUILDS', req.params.id);
+  const guild = store.getById<Row>('GUILDS', param(req, 'id'));
   assert(guild, 404, 'Guild not found.', 'not_found');
   await store.update('GUILDS', guild.id, { status: 'DELETED', updatedAt: nowIso(), updatedBy: req.admin!.email });
   await logActivity(store, req.admin, {
@@ -819,7 +819,7 @@ adminOpsRouter.delete('/guilds/:id', requirePermission('guild_management'), asyn
 
 adminOpsRouter.post('/guilds/:id/members', requirePermission('guild_management'), async (req, res) => {
   const store = req.store;
-  const guild = store.getById<Row>('GUILDS', req.params.id);
+  const guild = store.getById<Row>('GUILDS', param(req, 'id'));
   assert(guild && guild.status !== 'DELETED', 404, 'Guild not found.', 'not_found');
   const playerNumber = cleanText(req.body?.playerNumber, 40);
   const profile = store.getById<Row>('PROFILES', playerNumber);
@@ -876,9 +876,9 @@ adminOpsRouter.post('/guilds/:id/members', requirePermission('guild_management')
 
 adminOpsRouter.put('/guilds/:id/members/:memberId', requirePermission('guild_management'), async (req, res) => {
   const store = req.store;
-  const guild = store.getById<Row>('GUILDS', req.params.id);
+  const guild = store.getById<Row>('GUILDS', param(req, 'id'));
   assert(guild, 404, 'Guild not found.', 'not_found');
-  const member = store.getById<Row>('GUILD_MEMBERS', req.params.memberId);
+  const member = store.getById<Row>('GUILD_MEMBERS', param(req, 'memberId'));
   assert(member && member.guildId === guild.id, 404, 'Guild member not found.', 'not_found');
   const patch: Row = { updatedAt: nowIso(), updatedBy: req.admin!.email };
   if (req.body?.status !== undefined) {
@@ -911,9 +911,9 @@ adminOpsRouter.put('/guilds/:id/members/:memberId', requirePermission('guild_man
 
 adminOpsRouter.delete('/guilds/:id/members/:memberId', requirePermission('guild_management'), async (req, res) => {
   const store = req.store;
-  const guild = store.getById<Row>('GUILDS', req.params.id);
+  const guild = store.getById<Row>('GUILDS', param(req, 'id'));
   assert(guild, 404, 'Guild not found.', 'not_found');
-  const member = store.getById<Row>('GUILD_MEMBERS', req.params.memberId);
+  const member = store.getById<Row>('GUILD_MEMBERS', param(req, 'memberId'));
   assert(member && member.guildId === guild.id, 404, 'Guild member not found.', 'not_found');
   await store.update('GUILD_MEMBERS', member.id, { status: 'REMOVED', updatedAt: nowIso(), updatedBy: req.admin!.email });
   await notifyPlayer(store, member.playerNumber, {

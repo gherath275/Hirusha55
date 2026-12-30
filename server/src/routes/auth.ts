@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { config, masterPasswordConfigured } from '../config.js';
-import { HttpError, assert, clientIp } from '../lib/http.js';
+import { HttpError, assert, clientIp, param } from '../lib/http.js';
 import {
   clearSessionCookie,
   createSession,

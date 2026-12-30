@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type { Row } from '../db/store.js';
-import { assert } from '../lib/http.js';
+import { assert, param } from '../lib/http.js';
 import { publicSectionState, allPublicSectionStates, computeSectionState } from '../lib/schedule.js';
 import { buildSectionList, guildList, sectionStats, soloEntries } from '../lib/lists.js';
 import { visibleEvents } from '../lib/events.js';
@@ -94,7 +94,7 @@ publicRouter.get('/events', (req, res) => {
 
 publicRouter.get('/events/:id', (req, res) => {
   const store = req.store;
-  const event = visibleEvents(store).find((row) => row.id === req.params.id);
+  const event = visibleEvents(store).find((row) => row.id === param(req, 'id'));
   assert(event, 404, 'Event not found.', 'not_found');
   res.json({ event });
 });
@@ -113,7 +113,7 @@ publicRouter.get('/posts', (req, res) => {
 
 publicRouter.get('/posts/:id/comments', (req, res) => {
   const store = req.store;
-  const post = store.getById<Row>('EVENT_POSTS', req.params.id);
+  const post = store.getById<Row>('EVENT_POSTS', param(req, 'id'));
   assert(post && post.status === 'PUBLISHED', 404, 'Post not found.', 'not_found');
   const comments = store
     .find<Row>('COMMENTS', (c) => c.postId === post.id && c.status === 'VISIBLE')
@@ -127,7 +127,7 @@ publicRouter.get('/posts/:id/comments', (req, res) => {
  * returns 403 with no items, so hidden contents cannot be retrieved directly.
  */
 publicRouter.get('/lists/:section', (req, res) => {
-  const section = String(req.params.section || '').toUpperCase();
+  const section = String(param(req, 'section') || '').toUpperCase();
   assert((SECTIONS as readonly string[]).includes(section), 400, 'Unknown section.', 'bad_section');
   const listed = buildSectionList(req.store, section as any);
   assert(listed.visible, 403, 'This player list is currently hidden by the administrator.', 'list_hidden');
