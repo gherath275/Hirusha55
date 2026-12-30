@@ -1,0 +1,24 @@
+{
+  "name": "YT EVENT — Free Fire Tournaments",
+  "short_name": "YT EVENT",
+  "description": "Free Fire tournament registration, Solo, Duo, Squad and Guild tournaments, events and results.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#100B1D",
+  "theme_color": "#100B1D",
+  "lang": "en",
+  "categories": ["games", "sports", "entertainment"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Events", "short_name": "Events", "url": "/events", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Player Lists", "short_name": "Lists", "url": "/lists", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
