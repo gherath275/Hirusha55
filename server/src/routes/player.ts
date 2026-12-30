@@ -510,7 +510,7 @@ playerRouter.delete('/comments/:id', async (req, res) => {
   const comment = req.store.getById<Row>('COMMENTS', req.params.id);
   assert(comment, 404, 'Comment not found.', 'not_found');
   assert(comment.playerNumber === req.player!.playerNumber, 403, 'You can only delete your own comments.', 'forbidden');
-  await req.store.driverRemove('COMMENTS', comment.id);
+  await req.store.remove('COMMENTS', comment.id);
   res.json({ message: 'Comment deleted.' });
 });
 
