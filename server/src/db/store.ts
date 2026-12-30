@@ -62,9 +62,9 @@ export class Store {
     return copy;
   }
 
-  async update(coll: string, id: string, patch: Row): Promise<Row | null> {
+  async update(coll: string, id: string, patch: Row): Promise<Row> {
     const row = this.getById(coll, id);
-    if (!row) return null;
+    if (!row) throw new Error(`Row ${id} not found in ${coll}`);
     Object.assign(row, patch);
     const copy = { ...row };
     await this.enqueue(() => this.driver.update(coll, id, copy));

@@ -105,7 +105,7 @@ export function computeSectionState(store: Store, section: Section): SectionInfo
   const settings = getSettings(store, section);
   const lockMode = (settings.lockMode as LockMode) || 'FOLLOW_SCHEDULE';
   const nowDate = nowColombo();
-  const nowMs = colomboToUtcMs(nowDate.date, nowDate.time);
+  const nowMs = colomboToUtcMs(nowDate.date, nowDate.time) ?? Date.now();
   const overrideMs = settings.overrideExpiresAt ? Date.parse(settings.overrideExpiresAt) : null;
   const overrideActive =
     overrideMs !== null && Number.isFinite(overrideMs) && overrideMs > nowMs && !!settings.overrideSetAt;

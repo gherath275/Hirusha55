@@ -3,7 +3,6 @@ import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cookieParser from 'cookie-parser';
 import { config, isProd, sheetsEnabled } from './config.js';
-import { COLLECTIONS } from './db/schema.js';
 import { Store } from './db/store.js';
 import { LocalDriver } from './db/localDriver.js';
 import { SheetsDriver } from './db/sheetsDriver.js';
@@ -33,7 +32,7 @@ async function main(): Promise<void> {
     ? new SheetsDriver(config.sheetUrl, config.sheetSecret)
     : new LocalDriver(config.dataFile);
   const store = new Store(driver);
-  await store.init(COLLECTIONS);
+  await store.init();
   await storeDefaults(store);
   await refreshEventRows(store);
 
@@ -57,14 +56,7 @@ async function main(): Promise<void> {
     next();
   });
 
-  app.use(async (req, _res, next) => {
-    try {
-      await attachSession(store, req);
-      next();
-    } catch (error) {
-      next(error);
-    }
-  });
+  app.use(attachSession);
 
   app.use('/api', publicRouter);
 

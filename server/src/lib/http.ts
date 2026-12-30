@@ -11,8 +11,14 @@ export class HttpError extends Error {
   }
 }
 
-export function assert(condition: unknown, status: number, message: string, code = 'error', details?: unknown) {
+export function assert(condition: unknown, status: number, message: string, code = 'error', details?: unknown): asserts condition {
   if (!condition) throw new HttpError(status, message, code, details);
+}
+
+/** Safely reads a route parameter (Express 5 types params as string | string[]). */
+export function param(req: { params: Record<string, any> }, name = 'id'): string {
+  const value = req.params?.[name];
+  return Array.isArray(value) ? String(value[0] ?? '') : String(value ?? '');
 }
 
 export function ok<T>(res: Response, data: T, status = 200) {
