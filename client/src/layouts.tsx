@@ -76,12 +76,12 @@ export function Brand({ logoUrl, to = '/', small = false }: { logoUrl?: string; 
 
 export type AppSettings = {
   logoUrl?: string;
-  bannerUrl?: string;
+  brandBannerUrl?: string;
   supportEmail?: string;
-  whatsappUrl?: string;
+  whatsappGroupUrl?: string;
   aboutText?: string;
-  ytEventYoutube?: string;
-  gamingHiruYoutube?: string;
+  youtubeYtEvent?: string;
+  youtubeGamingHiru?: string;
 };
 
 export function useSettings() {
@@ -296,8 +296,8 @@ export function PublicShell() {
               <a href={`mailto:${email}`} className="break-all hover:text-white">
                 {email}
               </a>
-              {settings.whatsappUrl ? (
-                <a href={settings.whatsappUrl} target="_blank" rel="noreferrer" className="hover:text-white">
+              {settings.whatsappGroupUrl ? (
+                <a href={settings.whatsappGroupUrl} target="_blank" rel="noreferrer" className="hover:text-white">
                   WhatsApp Group
                 </a>
               ) : null}
